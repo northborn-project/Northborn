@@ -1,59 +1,79 @@
-﻿using NaughtyAttributes;
+﻿using System;
+using NaughtyAttributes;
+using TheNorth.Items;
 using UnityEngine;
-using UnityEngine.Events;
 
-namespace TheNorth
+namespace TheNorth.GameEntities
 {
+    [SelectionBase]
     public class GameEntity : MonoBehaviour
     {
+        [HorizontalLine(color: EColor.Gray)]
         [Header("GameEntity Settings")]
         [SerializeField] protected int _maxHealth;
         [SerializeField, Label("Current Health")] protected int _health;
+        [SerializeField] protected float _resistance;
         [SerializeField] protected bool _isInvincible;
-        [SerializeField] protected GameEntitySquad _squad;
-        [SerializeField] protected bool _isLogTakeDamage = false;
+        [SerializeField] private bool _isLogTakeDamage = false;
 
-        [HideInInspector] public  UnityEvent<GameEntity, GameEntity, int> Damaged;
-        [HideInInspector] public UnityEvent<GameEntity> Died;
-        protected GameEntity _target;
+        /// <summary>
+        /// <br> <see cref="GameEntity"/> - inflictor </br>
+        /// <br> <see cref="int"/> - damage amount </br>
+        /// </summary>
+        public event Action<GameEntity, int> Damaged;
+        public event Action Died;
 
         public int MaxHealth => _maxHealth;
         public int Health => _health;
+        public float Resistance => _resistance;
+        public float HealthValue => (float)_health / _maxHealth;
         public bool IsInvincible => _isInvincible;
-        public GameEntity Target { get => _target; set => _target = value; }
-        public GameEntitySquad Squad { get => _squad; set => _squad = value; }
 
-        public void TakeDamage(GameEntity inflictor, int damage)
+        public void TakeDamage(GameEntity inflictor, int pureDamage)
         {
+            int damage = CalculateTakenDamage(pureDamage);
+
             if (_isInvincible || damage <= 0)
                 return;
 
             _health -= damage;
-            if(_isLogTakeDamage)
-                LogTakeDamage(inflictor, damage);
 
-            Damaged?.Invoke(this, inflictor, damage);
+            Damaged?.Invoke(inflictor, damage);
+
+            if (_isLogTakeDamage)
+                LogTakeDamage(inflictor, damage, pureDamage);
 
             if (_health <= 0)
-            {
                 Die();
-            }
         }
-
         public void Die()
         {
-            Died?.Invoke(this);
+            Died?.Invoke();
 
-            Damaged.RemoveAllListeners();
-            Died.RemoveAllListeners();
+            Damaged = null;
+            Died = null;
 
             Destroy(gameObject);
         }
 
-        protected void LogTakeDamage(GameEntity inflictor, int damage)
+        protected virtual int CalculateTakenDamage(int pureDamage)
         {
-            string message = $"<color=red><b>{inflictor.name}</b>{{{inflictor.GetInstanceID()}}} damaged <b>{gameObject.name}</b>{{{gameObject.GetInstanceID()}}} on <b>{damage} HP</b></color>";
+            float reflectedDamage = pureDamage * ((Resistance) / 100.0f);
+            Debug.Log("Resistance: " + Resistance);
+            Debug.Log("_resistance: " + _resistance);
+            return pureDamage - Mathf.FloorToInt(reflectedDamage);
+        }
+
+        private void LogTakeDamage(GameEntity inflictor, int damage, int pureDamage)
+        {
+            string message = $"<color=red><b>{inflictor.name}</b>{{{inflictor.GetInstanceID()}}} damaged <b>{gameObject.name}</b>{{{gameObject.GetInstanceID()}}} on <b>{damage} HP</b>" +
+                $"<b> Pure Damage</b> = <b> {pureDamage}</b></color>";
             Debug.Log(message);
+        }
+
+        public void UpdateResistance(float resistance)
+        {
+            _resistance += resistance;
         }
     }
 }
